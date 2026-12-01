@@ -1,0 +1,14 @@
+[Unit]
+Description=Anima Discord Webhook (ambient awareness ingress)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/anima/watchers/discord_webhook.py
+Restart=on-failure
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+Environment=ANIMA_DB=%h/anima/data/presence.db
+
+[Install]
+WantedBy=default.target

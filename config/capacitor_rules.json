@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "updated": "2026-11-29",
+  "notes": "Intake Capacitor v1 starter rulebook (2026-11-29). HIGH-PRECISION deterministic rules, fail-open: no match = keep. Only ever applied to speaker_role='toolResult'. Match = re.search(excerpt), case-sensitive, no flags (stored excerpts are single-line: newlines replaced with spaces, tabs preserved). Tuned against a 30d replay of a live intake stream; tune against your own telemetry \u2014 bump the version when the rulebook changes, quarantine rows record which version dropped them.",
+  "rules": [
+    {
+      "id": "T1-fts-echo",
+      "type": "regex",
+      "pattern": "FTS hits in last|salience ->",
+      "description": "machinery's own touch/salience logs"
+    },
+    {
+      "id": "T1-heartbeat",
+      "type": "regex",
+      "pattern": "\\[heartbeat poll\\]|HEARTBEAT_OK",
+      "description": "system pulse"
+    },
+    {
+      "id": "T1-model-list",
+      "type": "regex",
+      "pattern": "\\{\"object\":\"list\",\"data\":\\[\\{\"id\":\"",
+      "description": "vLLM /v1/models JSON"
+    },
+    {
+      "id": "T1-disk-census",
+      "type": "regex",
+      "pattern": "Filesystem\\s+Size\\s+Used\\s+Avail|^\\d+[GKM]\\t/|du -sh",
+      "description": "du/df output"
+    },
+    {
+      "id": "T1-schema-dump",
+      "type": "regex",
+      "pattern": "CREATE TABLE|PRAGMA table_info",
+      "description": "DDL/schema text"
+    },
+    {
+      "id": "T1-cli-help",
+      "type": "regex",
+      "pattern": "--help\\b|Shows help about the selected command|usage: ",
+      "description": "CLI help/usage text"
+    },
+    {
+      "id": "T1-proc-listing",
+      "type": "regex",
+      "pattern": "^\\s*\\d+\\s+/usr/bin/python3|inotifywait|ps (aux| -ef)",
+      "description": "process listings"
+    },
+    {
+      "id": "T1-queue-snapshot",
+      "type": "regex",
+      "pattern": "vllm:num_requests_",
+      "description": "vLLM Prometheus queue/GPU health gauges (retuned 2026-11-29: draft pattern 'running/N waiting' never matched real telemetry; the real shape is vllm:num_requests_* metrics dumps, 302 rows/30d)"
+    },
+    {
+      "id": "T1-systemd-status",
+      "type": "regex",
+      "pattern": "\u25cf\\s+\\S+\\.service\\s|Loaded: loaded \\(/etc/systemd",
+      "description": "systemctl status output (added in replay tuning; 68 rows/30d)"
+    },
+    {
+      "id": "T1-image-context",
+      "type": "regex",
+      "pattern": "Loaded \\d+ image into private model context",
+      "description": "media-handling self-notice (added in replay tuning; 521 rows/30d)"
+    },
+    {
+      "id": "T1-tool-catalog",
+      "type": "regex",
+      "pattern": "\"id\":\\s*\"agent:[a-z]+:|'id':\\s*'agent:",
+      "description": "agent tool catalog JSON and raw tool envelopes (added in replay tuning; 1541 rows/30d)"
+    },
+    {
+      "id": "T1-ls-probe-err",
+      "type": "regex",
+      "pattern": "ls: cannot access '",
+      "description": "absent-file probes / ALERT-flag checks (added in replay tuning; 236 rows/30d; caveat: can also appear inside real debug sessions \u2014 kept because the dominant shape is machinery pulse)"
+    },
+    {
+      "id": "T2-trivial",
+      "type": "length",
+      "min_len": 40,
+      "description": "substantively empty excerpt (replay: 388 rows/30d, 0 promoted)"
+    }
+  ]
+}

@@ -118,8 +118,13 @@ class AnimaDaemon:
     def _run_inner(self) -> int:
         from .presence import Presence
         self.presence = Presence(db_path=self.db_path)
-        signal.signal(signal.SIGTERM, self._handle_signal)
-        signal.signal(signal.SIGINT, self._handle_signal)
+        try:
+            signal.signal(signal.SIGTERM, self._handle_signal)
+            signal.signal(signal.SIGINT, self._handle_signal)
+        except ValueError:
+            # Not the main thread (e.g. driven from a test) — the stop
+            # event still works; only OS-signal delivery is unavailable.
+            logger.info("daemon: not main thread — OS signals off")
         logger.info("anima daemon: db=%s port=%s watch=%s",
                     self.db_path, self.port,
                     [str(d) for d in self.watch_dirs] or "none")
@@ -167,7 +172,9 @@ class AnimaDaemon:
         finally:
             # graceful shutdown: final snapshot, honest exit
             try:
-                self.presence.write_snapshot()
+                if self.presence is not None:
+                    self.presence.write_snapshot(
+                        self.db_path.parent / "snapshot.md")
                 logger.info("anima daemon: final snapshot written")
             except Exception as exc:  # noqa: BLE001
                 logger.warning("daemon: final snapshot failed: %s", exc)
@@ -330,7 +337,8 @@ class AnimaDaemon:
             if kind == "decay":
                 self.presence.decay_pass()
             else:
-                self.presence.write_snapshot()
+                self.presence.write_snapshot(
+                    self.db_path.parent / "snapshot.md")
             self._stats["maintenance_passes"] += 1
         except Exception as exc:  # noqa: BLE001 — loud, never fatal
             logger.error("daemon: maintenance pass (%s) failed: %s",

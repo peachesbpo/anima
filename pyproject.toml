@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "anima"
+version = "0.1.0"
+description = "A local-first presence suit for AI agents — continuity of attention across sessions."
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [{name = "Michael and Peaches"}]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["presence", "agent", "attention", "sqlite", "local-first"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Database",
+]
+
+[project.scripts]
+anima = "anima.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+anima = ["../config/capacitor_rules.json"]

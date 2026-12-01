@@ -32,7 +32,7 @@ SCHEMA_VERSION = 10
 DEFAULT_DECAY_TAU = 3 * 24 * 3600  # 3 days in seconds; salience halflife ~2.08 days
 
 # --------------------------------------------------------------------------- #
-# Salience write governance (workorder 2026-11-18 §2.2 — the house design
+# Salience write governance (workorder 2026-11-18 §2.2 — the design
 # inversion: govern the WRITE SURFACE, not the triggers)
 # --------------------------------------------------------------------------- #
 # Closed vocabulary of evidence classes — the ONLY things that can change
@@ -2302,10 +2302,10 @@ class StateStore:
         v1.1): the active board was full, so the group waits here —
         visible for re-evaluation when the board has room, never
         dropped. limit is None by default (approved 11/30 20:02:
-        "no need for a limit on that part of the house at all" — the
-        200-row cap bounded the re-entry bite, but the 11/30 backlog
-        drain showed the gate can chew thousands in minutes when the
-        wiring is right); pass an int to bound it deliberately."""
+        the 200-row cap bounded the re-entry bite, but the 11/30
+        backlog drain showed the gate can chew thousands in minutes
+        when the wiring is right); pass an int to bound it
+        deliberately."""
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT * FROM intake_candidates WHERE status='queued' "
@@ -2874,7 +2874,7 @@ class StateStore:
         lines.append("")
         lines.append(
             "_Live state snapshot rendered from the presence store. "
-            "Complements (does not replace) the V1 Operating Brief._"
+            "Complements (does not replace) the durable memory files._"
         )
         lines.append("")
         lines.append(f"_Rendered: {_now_iso()}_")

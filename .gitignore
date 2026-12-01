@@ -1,0 +1,8 @@
+# Datasets never ship — the DB is generated per-user (anima init / demo).
+data/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+build/
+dist/

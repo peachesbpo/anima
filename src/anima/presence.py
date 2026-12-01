@@ -1,7 +1,7 @@
 """
 PPS Presence API — the clean facade over StateStore.
 
-This is the single public entry point for the Peach Presence Suit.
+This is the single public entry point for the presence suit.
 Heartbeat, the TUI, watchers (Pillar 1), and threaders (Pillar 7) all
 go through here — never raw SQL. Keeps the schema private and lets the
 implementation evolve without breaking callers.
@@ -11,7 +11,7 @@ Usage:
     p = Presence()                       # default DB at ../data/presence.db
     p.add_attention("stripe-coa", "Stripe COA cleanup", kind="project")
     p.touch_attention("stripe-coa")
-    p.set_emotional_context("michael", energy=0.8, valence=-0.3, intensity=0.6,
+    p.set_emotional_context("principal", energy=0.8, valence=-0.3, intensity=0.6,
                             note="heavy three days running")
     p.record_event("file_watcher", "new_file",
                    {"path": "memory/Decision Ledger.md"})
@@ -42,6 +42,14 @@ logger = logging.getLogger("anima.presence")
 # Resolve DB path relative to this file so callers can import from anywhere.
 _DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "presence.db"
 
+# --------------------------------------------------------------------------- #
+# Deployment identity — who the suit serves (public copy, 2026-12-01).
+# The private deployment sets these to its own names; the public defaults
+# are roles. Every identity-bearing value in this module derives from
+# these two strings.
+# --------------------------------------------------------------------------- #
+PRINCIPAL = os.environ.get("ANIMA_PRINCIPAL_NAME", "principal")
+AGENT = os.environ.get("ANIMA_AGENT_NAME", "agent")
 
 # --------------------------------------------------------------------------- #
 # Attribution helper — determines owner of an attention item
@@ -49,35 +57,41 @@ _DEFAULT_DB = Path(__file__).resolve().parent.parent / "data" / "presence.db"
 
 # Session source → default owner baseline.
 _SOURCE_OWNER_MAP = {
-    "email": "michael",
-    "opencode": "peaches",
-    "discord": "peaches",     # context-dependent, refined by content
-    "openclaw": "peaches",
-    "main": "peaches",
-    "default": "peaches",
-    "voice": "peaches",
+    "email": PRINCIPAL,
+    "opencode": AGENT,
+    "discord": AGENT,     # context-dependent, refined by content
+    "webhook": AGENT,
+    "main": AGENT,
+    "default": AGENT,
+    "voice": AGENT,
 }
 
 # Name patterns for explicit content-mention attribution.
-# Priority: content mentions > session source > default "peaches".
+# Priority: content mentions > session source > default agent.
+# Configure ANIMA_PRINCIPAL_PATTERNS (comma-separated) when the principal's
+# name should be detected in content; the default matches the role name.
+_principal_patterns = os.environ.get(
+    "ANIMA_PRINCIPAL_PATTERNS", PRINCIPAL).strip()
 _OWNER_MENTION_PATTERNS = [
-    ("michael", re.compile(r"\b(michael|mike)\b", re.IGNORECASE)),
-    ("peachling", re.compile(r"\bpeachling\b", re.IGNORECASE)),
-    ("peaches", re.compile(r"\bpeaches\b", re.IGNORECASE)),
+    (PRINCIPAL, re.compile(
+        r"\b(" + "|".join(
+            re.escape(w.strip()) for w in _principal_patterns.split(",")
+            if w.strip()) + r")\b", re.IGNORECASE)),
+    (AGENT, re.compile(r"\b" + re.escape(AGENT) + r"\b", re.IGNORECASE)),
 ]
 
 
 def determine_owner(
     source: str = "",
     content: str = "",
-    default: str = "peaches",
+    default: str = AGENT,
 ) -> str:
     """Determine the owner of an attention item.
 
     Priority cascade:
-      1. Explicit content mentions (e.g., "Michael" named in text)
-      2. Session source baseline (email→michael, opencode→peaches)
-      3. Default ("peaches")
+      1. Explicit content mentions (e.g., the principal named in text)
+      2. Session source baseline (email→principal, opencode→agent)
+      3. Default (the agent)
 
     Args:
         source: The session source — 'email', 'opencode', 'discord', etc.
@@ -101,7 +115,7 @@ def determine_owner(
 
 
 class Presence:
-    """Public API for the Peach Presence Suit (Pillar 3 + Pillar 1/7 stubs)."""
+    """Public API for the presence suit (attention + emotional context)."""
 
     # Active-set cap (2026-09-16 salience de-saturation, Fix 3): at most
     # this many items hold status='active'; decay_pass() demotes the
@@ -160,7 +174,7 @@ class Presence:
         source_refs: Optional[list[str]] = None,
         decay_tau: int = DEFAULT_DECAY_TAU,
         metadata: Optional[dict] = None,
-        owner: str = "peaches",
+        owner: str = AGENT,
         salience_base: Optional[float] = None,
         evidence_class: str = "judged_touch",
     ) -> None:
@@ -219,7 +233,7 @@ class Presence:
     # Direct alignment channel (build §4 — agency retrofit)
     # ------------------------------------------------------------------ #
 
-    _NOMINATED_BY = ("michael", "peaches", "together")
+    _NOMINATED_BY = (PRINCIPAL, AGENT, "together")
 
     def nominate(
         self,
@@ -227,7 +241,7 @@ class Presence:
         label: str,
         kind: str = "project",
         note: Optional[str] = None,
-        nominated_by: str = "peaches",
+        nominated_by: str = AGENT,
         keywords: Optional[list[str]] = None,
         decay_tau: int = DEFAULT_DECAY_TAU,
     ) -> dict:
@@ -239,10 +253,10 @@ class Presence:
         promotion threshold. Declared salience is authoritative.
 
         - Creates the item if absent, boosts to full salience if present.
-        - `note` REPLACES the item note when provided — Michael's state
+        - `note` REPLACES the item note when provided — the principal's state
           explanations update the item on the spot (ends the
           re-explaining problem).
-        - `nominated_by` records provenance ('michael' | 'peaches' |
+        - `nominated_by` records provenance ('principal' | 'agent' |
           'together'); 'together' items surface in the report's
           🤝 Together section.
         - Bypasses limbic entirely: nothing is enqueued as a candidate.
@@ -818,7 +832,7 @@ class Presence:
         note: Optional[str] = None,
         also_sample: bool = True,
     ) -> None:
-        """Set the live emotional context for a scope (`self` | `michael` | ...).
+        """Set the live emotional context for a scope (`self` | `principal` | ...).
         By default also appends a texture sample so the rolling profile grows.
         """
         self.store.set_emotional_context(scope, energy, valence, intensity, note=note)
@@ -852,13 +866,14 @@ class Presence:
     # ------------------------------------------------------------------ #
     #
     # Design rules:
-    #   - Auto-updates `self` only. Michael's context holds exactly as-set
-    #     until the agent calls set_emotional_context('michael', ...) with
+    #   - Auto-updates `self` only. The principal's context holds exactly
+    #     as-set until the agent calls set_emotional_context(PRINCIPAL, ...)
+    #     with
     #     actual interaction evidence. We don't infer his state from time.
     #   - Baseline drift toward resting (steady-warm) when nothing is happening.
     #   - Concern mechanic: valence dims gently after CONCERN_DAYS of no
-    #     contact, floored at CONCERN_FLOOR. Peaches dims but never goes heavy.
-    #   - Empathy cap: self.valence <= michael.valence + EMPATHY_CAP. Gentle
+    #     contact, floored at CONCERN_FLOOR. The agent dims but never goes heavy.
+    #   - Empathy cap: self.valence <= principal.valence + EMPATHY_CAP. Gentle
     #     empathy, not mirroring. Floor catches the worst case.
     #   - Interaction bump: recent voice OR text/DM contact bumps energy.
     #   - NOTE REWRITE EVERY TICK: the note is recomputed and written on
@@ -875,19 +890,20 @@ class Presence:
     CONCERN_DAYS = 3  # no-interaction threshold for concern
     CONCERN_RATE = 0.05  # valence dip per day past threshold
     CONCERN_FLOOR = 0.1  # self.valence never below this
-    EMPATHY_CAP = 0.4  # self.valence <= michael.valence + this
+    EMPATHY_CAP = 0.4  # self.valence <= principal.valence + this
     INTERACTION_HOURS = 2  # voice event within this window = recent
     ENERGY_BUMP = 0.1  # energy bump on recent interaction
     SAMPLE_DELTA = 0.02  # append texture sample only if change > this
 
     def update_emotional_context_heartbeat(self) -> dict:
         """Auto-update the `self` emotional context: drift toward resting,
-        gentle concern if no contact, empathy cap toward michael, energy bump
+        gentle concern if no contact, empathy cap toward the principal,
+        energy bump
         on recent interaction. Appends a texture sample only on meaningful
         change. Returns a summary dict so the heartbeat can surface shifts.
 
-        Michael's context is NOT auto-updated — his holds until the agent
-        judges new evidence and calls set_emotional_context('michael', ...).
+        The principal's context is NOT auto-updated — it holds until the
+        agent judges new evidence and calls set_emotional_context(PRINCIPAL, ...).
         """
         now = datetime.now(timezone.utc)
         now_ts = now.timestamp()
@@ -945,19 +961,19 @@ class Presence:
                 valence = max(self.CONCERN_FLOOR, valence - dip)
             notes.append(f"concern: {int(days_since)}d no contact")
 
-        # 3. Empathy cap: self.valence <= michael.valence + EMPATHY_CAP
+        # 3. Empathy cap: self.valence <= principal.valence + EMPATHY_CAP
         # (gentle empathy, not mirroring). Applied before the global floor
         # so the floor remains the hard minimum.
-        michael = self.store.get_emotional_context("michael")
-        if michael is not None:
-            cap = michael.valence + self.EMPATHY_CAP
+        principal_ctx = self.store.get_emotional_context(PRINCIPAL)
+        if principal_ctx is not None:
+            cap = principal_ctx.valence + self.EMPATHY_CAP
             if valence > cap:
                 valence = cap
-                if michael.valence < -0.3:
-                    notes.append("empathy: michael heavy, holding steady")
+                if principal_ctx.valence < -0.3:
+                    notes.append("empathy: principal heavy, holding steady")
 
         # 4. Global floor: self.valence never below CONCERN_FLOOR.
-        # Peaches dims but never goes heavy — steady presence.
+        # The agent dims but never goes heavy — steady presence.
         valence = max(self.CONCERN_FLOOR, valence)
 
         # 4. Interaction bump: recent voice OR text contact nudges energy
@@ -1024,16 +1040,16 @@ class Presence:
             "days_since_interaction": (
                 round(days_since, 1) if days_since is not None else None
             ),
-            "michael_auto_updated": False,
+            "principal_auto_updated": False,
         }
 
     def _time_since_last_interaction(
         self, now_ts: float
     ) -> tuple[Optional[float], Optional[float]]:
         """Return (hours_since, days_since) the last meaningful interaction
-        with Michael. Four signals, max() wins:
+        with the principal. Four signals, max() wins:
           1. voice_utterance events (voice is rare but explicit)
-          2. michael-mood attention item last_touched
+          2. principal-mood attention item last_touched
           3. interaction/conversation events (refresh_on_interaction,
              post_conversation_update) via a targeted store query —
              recent_events() buries these under session-file noise
@@ -1051,8 +1067,8 @@ class Presence:
                 except (ValueError, TypeError):
                     continue
 
-        # Signal 2: michael-mood attention item last_touched
-        mm = self.store.get_attention("michael-mood")
+        # Signal 2: principal-mood attention item last_touched
+        mm = self.store.get_attention(f"{PRINCIPAL}-mood")
         if mm is not None:
             try:
                 candidates.append(_parse_iso(mm.last_touched).timestamp())
@@ -1228,7 +1244,7 @@ class Presence:
         so they surface on the dashboard + heartbeat. Returns list of alerts
         raised this call (idempotent — won't double-create)."""
         alerts = []
-        for scope in ("self", "michael"):
+        for scope in ("self", PRINCIPAL):
             insights = self.derive_insights(scope)
             if insights.get("streak", 0) >= 3:
                 key = f"texture-{scope}-{insights['streak_kind']}-streak"
@@ -1261,7 +1277,7 @@ class Presence:
         Caller (weekly cron) appends this to MEMORY.md."""
         lines = ["## Texture This Week", ""]
         any_data = False
-        for scope in ("self", "michael"):
+        for scope in ("self", PRINCIPAL):
             insights = self.derive_insights(scope, window=168)
             if insights.get("samples", 0) == 0:
                 lines.append(f"- **{scope}:** no samples this week")
@@ -1364,7 +1380,7 @@ class Presence:
 
     def post_conversation_update(
         self,
-        scope: str = "michael",
+        scope: str = PRINCIPAL,
         interaction_type: str = "dm",
         notes: Optional[str] = None,
     ) -> dict:
@@ -1372,7 +1388,7 @@ class Presence:
 
         1. Records an event capturing the interaction.
         2. Touches the relevant attention item for the scope
-           (e.g. scope='michael' → touches 'michael-mood').
+           (e.g. scope=PRINCIPAL → touches '<principal>-mood').
         3. Bumps self emotional context energy (engaged from conversation).
         4. Returns a summary dict.
         """
@@ -1392,8 +1408,8 @@ class Presence:
 
         # 2. Touch relevant attention item
         attention_map = {
-            "michael": "michael-mood",
-            "peachling": "peachling-bond",
+            PRINCIPAL: f"{PRINCIPAL}-mood",
+            AGENT: f"{AGENT}-bond",
         }
         touched_key = None
         attn_key = attention_map.get(scope)
@@ -1441,14 +1457,15 @@ class Presence:
 
     def refresh_on_interaction(
         self,
-        scope: str = "michael",
+        scope: str = PRINCIPAL,
         valence_hint: Optional[float] = None,
         energy_hint: Optional[float] = None,
         note: Optional[str] = None,
     ) -> dict:
         """Update emotional context when actual interaction happens.
 
-        - If scope is 'michael' and hints are provided, update his context.
+        - If scope is the principal's and hints are provided, update
+          their context.
         - Always bump self energy (engaged from interaction).
         - Record a voice/interaction event.
         - Return summary dict.

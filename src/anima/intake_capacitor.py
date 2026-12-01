@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Intake Capacitor v1 — deterministic noise gate for the limbic intake
-stream (Michael GO 2026-11-29 17:01 EST).
+stream (approved 2026-11-29 17:01 EST).
 
 Standard: "noise doesn't touch a single neuron." A dropped candidate
 never reaches embedding, never reaches the LLM enricher, never writes an

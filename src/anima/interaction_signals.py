@@ -1,9 +1,9 @@
 """Interaction signals — filesystem-based Discord/text activity detection.
 
-`Presence._time_since_last_interaction()` needs to know when Michael and
-Peaches last interacted over text — their primary channel. The events
+`Presence._time_since_last_interaction()` needs to know when the principal
+and agent last interacted over text — their primary channel. The events
 table holds no reliable text-interaction events (watchers never record
-DM activity), but OpenClaw appends to the session transcript file on
+DM activity), but the session host appends to the transcript file on
 every message, so session-file mtimes are ground truth for live contact.
 
 Signals considered (session keys from sessions.json):
@@ -29,16 +29,17 @@ from typing import Optional
 
 # Reuse the error-tolerant sessions.json loader from dm_exclusion
 # (no import cycle — dm_exclusion has no src/ dependencies).
-from .dm_exclusion import _load_sessions_json
+from dm_exclusion import _load_sessions_json
 
 # Path to the sessions registry (module constant so tests patch it).
 _SESSIONS_JSON = (
-    Path(os.environ.get("ANIMA_SESSIONS_JSON",
+    Path(os.environ.get(
+        "ANIMA_SESSIONS_JSON",
         str(Path.home() / ".anima" / "sessions" / "sessions.json")))
 )
 _SESSIONS_DIR = _SESSIONS_JSON.parent
 
-# Session-key prefixes that represent direct text interaction with Michael.
+# Session-key prefixes that represent direct text interaction with the principal.
 _TEXT_KEY_PREFIXES = (
     "agent:main:main",
     "agent:main:discord:default:direct:",
@@ -86,7 +87,7 @@ def last_text_activity_ts(
     sessions_dir: Optional[Path] = None,
 ) -> Optional[float]:
     """Return the unix timestamp of the most recent DM/text session
-    activity with Michael, or None when no text sessions are known.
+    activity with the principal, or None when no text sessions are known.
 
     Caches on sessions.json mtime; `path`/`sessions_dir` are resolved at
     CALL time so tests can patch the module constants deterministically.

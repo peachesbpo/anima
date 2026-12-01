@@ -18,7 +18,7 @@ objective + done_when; a plan that cannot honor an llm-sourced brief's
 done_when (template goal, or no success_check at all) is flagged for
 re-planning — S1 surfacing, reused.
 
-Scrub support (Michael's ask): scrub_item() renders the full chain for
+Scrub support: scrub_item() renders the full chain for
 one item key — brief → goal (goal_source) → plan (success_check) →
 current step → last action + outcome_class — read-only, so the context
 can be scrubbed through the machinery end-to-end.
@@ -47,7 +47,7 @@ _MODEL = os.environ.get("ANIMA_BRIEFING_MODEL", "GLM-5.3-Flash")
 _TIMEOUT = int(os.environ.get("ANIMA_BRIEFING_TIMEOUT", "90"))
 
 _SYSTEM_PROMPT = (
-    "You are the Briefing Stage for Peaches, an AI presence companion. "
+    "You are the Briefing Stage for the resident agent, an AI presence companion. "
     "A newly promoted attention item is being briefed before planning. "
     "Derive a structured brief from the item's label, note, and linked "
     "context. Be specific and observable — 'done looks like X'. "
@@ -69,7 +69,7 @@ Respond with JSON:
   "objective": "<one sentence, observable: 'done looks like X'>",
   "scope": "<what is IN and what is OUT of this item's lane>",
   "done_when": "<the observable completion condition>",
-  "constraints": ["<real limits only: budget, tools, authority, Michael-gates>"]
+  "constraints": ["<real limits only: budget, tools, authority, principal-gates>"]
 }}
 Rules:
 - objective and done_when must be observable from the outside — a
@@ -267,7 +267,7 @@ def _build_prompt(item, linked_context: Optional[str]) -> str:
         item_label=item.label,
         item_kind=item.kind,
         item_note=(item.note or "(no note)")[:600],
-        owner=getattr(item, "owner", "peaches"),
+        owner=getattr(item, "owner", "agent"),
         linked_context=linked,
     )
 

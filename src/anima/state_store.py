@@ -1,5 +1,5 @@
 """
-PPS State Store — SQLite foundation for the Peach Presence Suit.
+Anima State Store — SQLite foundation for the presence suit.
 
 Single-database, additive schema across all four pillars:
   - Pillar 3 (Persistent Active State): state_meta, attention_items,
@@ -32,7 +32,7 @@ SCHEMA_VERSION = 10
 DEFAULT_DECAY_TAU = 3 * 24 * 3600  # 3 days in seconds; salience halflife ~2.08 days
 
 # --------------------------------------------------------------------------- #
-# Salience write governance (workorder 2026-11-18 §2.2 — Michael's design
+# Salience write governance (workorder 2026-11-18 §2.2 — the house design
 # inversion: govern the WRITE SURFACE, not the triggers)
 # --------------------------------------------------------------------------- #
 # Closed vocabulary of evidence classes — the ONLY things that can change
@@ -246,7 +246,7 @@ class AttentionItem:
     created_at: str
     decay_tau: int
     metadata: dict
-    owner: str = "peaches"  # peaches | michael | peachling | system
+    owner: str = "agent"  # agent | principal | system
     # Seam contract (AAL spec §2.5 rule 2): source of the most recent touch.
     # 'auto_touch' = scripted Layer 1 (weight-0 for salience); 'judged_touch'
     # = AAL/human Layer 2 (full engagement weight). NULL = pre-taxonomy row.
@@ -258,7 +258,7 @@ class AttentionItem:
 
 @dataclass
 class EmotionalContext:
-    scope: str  # "self" | "michael" | extensible
+    scope: str  # "self" | "principal" | extensible
     energy: float  # 0.0 - 1.0
     valence: float  # -1.0 (heavy) .. +1.0 (light)
     intensity: float  # 0.0 - 1.0
@@ -372,7 +372,7 @@ class PlanPhase:
     this phase was derived FROM. If the brief is later revised, its
     updated_at moves; planning.plan_phase_stale() compares the two and
     any mismatch flags the phase for re-derivation — the mechanical
-    form of Michael's recalibration rule (brief changed → downstream
+    form of the recalibration rule (brief changed → downstream
     parts know they must re-derive; nothing re-derives until the cycle
     touches it).
     """
@@ -391,7 +391,7 @@ class PlanPhase:
 class Goal:
     """The Goal layer — what done looks like (S7, 2026-11-26).
 
-    Michael's five-layer decomposition: Brief → Goal → Plan phase →
+    The five-layer decomposition: Brief → Goal → Plan phase →
     Step phase → Actions. The Goal reads from the brief; the plan
     phase and step phase read from it. Item-keyed (1:1; no FK).
 
@@ -473,7 +473,7 @@ CREATE TABLE IF NOT EXISTS attention_items (
     created_at    TEXT NOT NULL,
     decay_tau     INTEGER NOT NULL DEFAULT {DEFAULT_DECAY_TAU},
     metadata      TEXT,                           -- JSON
-    owner         TEXT NOT NULL DEFAULT 'peaches',
+    owner         TEXT NOT NULL DEFAULT 'agent',
     touch_source  TEXT,                           -- 'auto_touch' | 'judged_touch' (§2.5)
     last_auto_touch TEXT                          -- last scripted touch (auto touches never move last_touched)
 );
@@ -525,7 +525,7 @@ CREATE TABLE IF NOT EXISTS plan_phases (
     updated_at   TEXT NOT NULL
 );
 
--- Goals (S7, 2026-11-26): the Goal is its OWN layer per Michael's
+-- Goals (S7, 2026-11-26): the Goal is its OWN layer per the
 -- five-layer decomposition (Brief → Goal → Plan phase → Step phase →
 -- Actions). Item-keyed (1:1; no FK — an orphaned goal is harmless:
 -- every consumer goes through attention_items). goal_source carries
@@ -650,7 +650,7 @@ CREATE TABLE IF NOT EXISTS intake_candidates (
 CREATE INDEX IF NOT EXISTS idx_candidates_status ON intake_candidates(status);
 CREATE INDEX IF NOT EXISTS idx_candidates_created ON intake_candidates(created_at);
 
--- Intake Capacitor v1 (2026-11-29, Michael GO): quarantine for
+-- Intake Capacitor v1 (2026-11-29, approved): quarantine for
 -- deterministically dropped toolResult rows. Silence with a paper trail —
 -- a dropped row never reaches embedding, the LLM enricher, or
 -- intake_candidates, but every drop is recorded here with the rule that
@@ -701,7 +701,7 @@ CREATE TABLE IF NOT EXISTS candidate_item_touches (
 );
 
 -- Pillar 2 (post-S7 cutover): the old plans / plan_items / plan_history
--- tables are DECOMMISSIONED (dropped on live 2026-11-26, Michael GO
+-- tables are DECOMMISSIONED (dropped on live 2026-11-26, approved
 -- 18:36). The Goal is its own layer (goals, item-keyed); strategy lives
 -- in plan_phases; the order of attack lives in step_phases. Both phase
 -- tables key to attention_items.key via item_key (plan_id is a
@@ -800,7 +800,7 @@ class StateStore:
                     "ADD COLUMN limbic_pertinency_reasoning TEXT"
                 )
             if "speaker_role" not in cand_cols:
-                # 2026-10-19 rewire (Michael-approved): role-aware intake.
+                # 2026-10-19 rewire (approved): role-aware intake.
                 # 'user' rows are principal turns — NEVER self-generated;
                 # 'assistant' rows are Anima's own output.
                 conn.execute(
@@ -840,7 +840,7 @@ class StateStore:
             if "owner" not in attn_cols:
                 conn.execute(
                     "ALTER TABLE attention_items "
-                    "ADD COLUMN owner TEXT NOT NULL DEFAULT 'peaches'"
+                    "ADD COLUMN owner TEXT NOT NULL DEFAULT 'agent'"
                 )
 
             # --- attention_items: seam-contract touch taxonomy (§2.5) --- #
@@ -906,7 +906,7 @@ class StateStore:
         decay_tau: int = DEFAULT_DECAY_TAU,
         metadata: Optional[dict] = None,
         boost: bool = True,
-        owner: str = "peaches",
+        owner: str = "agent",
         salience_base: Optional[float] = None,
         evidence_class: str = "judged_touch",
     ) -> None:
@@ -967,7 +967,7 @@ class StateStore:
                   source_refs=COALESCE(excluded.source_refs, attention_items.source_refs),
                   metadata=COALESCE(excluded.metadata, attention_items.metadata),
                   decay_tau=excluded.decay_tau,
-                  owner=COALESCE(NULLIF(excluded.owner, 'peaches'), attention_items.owner),
+                  owner=COALESCE(NULLIF(excluded.owner, 'agent'), attention_items.owner),
                   status='active'
                 """,
                 (
@@ -1850,7 +1850,7 @@ class StateStore:
             created_at=row["created_at"],
             decay_tau=row["decay_tau"],
             metadata=_json_loads(row["metadata"]) or {},
-            owner=row["owner"] if "owner" in row.keys() else "peaches",
+            owner=row["owner"] if "owner" in row.keys() else "agent",
             touch_source=(
                 row["touch_source"]
                 if "touch_source" in row.keys()
@@ -2301,7 +2301,7 @@ class StateStore:
         """Candidates parked by the new-item gate (status='queued',
         v1.1): the active board was full, so the group waits here —
         visible for re-evaluation when the board has room, never
-        dropped. limit is None by default (Michael GO 11/30 20:02:
+        dropped. limit is None by default (approved 11/30 20:02:
         "no need for a limit on that part of the house at all" — the
         200-row cap bounded the re-entry bite, but the 11/30 backlog
         drain showed the gate can chew thousands in minutes when the
@@ -2988,7 +2988,7 @@ class StateStore:
             lines.append("")
         lines.append("---")
         lines.append(
-            "_Peach Presence Suit (PPS) — experience of presence, not sentience._"
+            "_Anima — experience of presence, not sentience._"
         )
         return "\n".join(lines) + "\n"
 

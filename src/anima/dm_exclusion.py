@@ -1,7 +1,7 @@
-"""DM session exclusion utility — privacy filter for Michael/Peaches DMs.
+"""DM session exclusion utility — privacy filter for principal/agent DMs.
 
 The DM session key is 'agent:main:main'. Session keys → session IDs are
-mapped in ~/.openclaw/agents/main/sessions/sessions.json.
+mapped in the agent session store (sessions.json).
 
 This module resolves which session IDs are DM sessions and provides
 helpers to check if a file path or session ID belongs to a DM session.
@@ -18,10 +18,11 @@ from pathlib import Path
 from typing import Optional, Set
 
 # Path to the sessions registry.
-_SESSIONS_JSON = Path(os.environ.get("ANIMA_SESSIONS_JSON",
+_SESSIONS_JSON = Path(os.environ.get(
+    "ANIMA_SESSIONS_JSON",
     str(Path.home() / ".anima" / "sessions" / "sessions.json")))
 
-# Session keys that represent DM sessions between Michael and Peaches.
+# Session keys that represent DM sessions between principal and agent.
 _DM_KEY_PREFIX = "agent:main:main"
 
 # Cache: (mtime, session_ids, path_patterns)
